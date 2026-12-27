@@ -1,15 +1,16 @@
 import { fetchYear } from './inat.js';
 import { curate } from './curate.js';
-import { buildFilm, stopTime, stateAt, formatRange } from './film.js';
+import { thinToLength } from './thin.js';
+import { stopTime, stateAt, formatRange } from './film.js';
 import { loadGeo, countryAt, drawFrame, requestTiles } from './render.js';
-import { exportMp4, pickCodec } from './export.js';
+import { exportMp4, pickCodec, plan } from './export.js';
 import * as tiles from './tiles.js';
 
 const $ = id => document.getElementById(id);
 const SIZES = { wide: [1920, 1080], square: [1080, 1080], tall: [1080, 1920] };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const canvas = $('view'), ctx = canvas.getContext('2d', { alpha: false });
-let records = null, film = null, info = null, result = null, time = 0, playing = false, last = 0, exporting = null, loading = null;
+let records = null, film = null, info = null, result = null, cut = null, time = 0, playing = false, last = 0, exporting = null, loading = null;
 
 const thisYear = Math.max(2026, new Date().getFullYear());
 for (let y = thisYear; y >= 2000; y--) $('year').add(new Option(y, y, y === 2026, y === 2026));
@@ -28,7 +29,8 @@ function rebuild(keepPlace) {
   for (const s of result.stops) s.country = countryAt(s.lat, s.lon);
   result.stats.countries = new Set(result.stops.map(s => s.country).filter(Boolean)).size;
   const [w, h] = size();
-  film = buildFilm(result.stops, { aspect: w / h, minKm, speed: +$('speed').value });
+  cut = thinToLength(result.stops, +$('target').value, { aspect: w / h, minKm, speed: +$('speed').value });
+  film = cut.film;
   info.stats = result.stats;
   canvas.width = w * 2 / 3; canvas.height = h * 2 / 3;
   canvas.style.aspectRatio = `${w} / ${h}`; canvas.style.setProperty('--ratio', w / h);
@@ -40,8 +42,10 @@ function rebuild(keepPlace) {
 }
 
 function describe() {
-  const { report: r, stops } = result;
-  $('length').textContent = `${stops.length} stops, ${clock(film.duration)} long`;
+  const { report: r } = result, stops = cut.stops, all = result.stops.length;
+  $('length').textContent = stops.length === all ? `${all} stops, ${clock(film.duration)} long`
+    : `${stops.length} of ${all} stops, ${clock(film.duration)} long. Every stop skipped is within ${Math.ceil(cut.reachKm)} km of one shown, and stays on the map as a dot.`;
+  describeSize();
   const notes = [
     [r.coveredByPublic, 'obscured or vague, on days that also have exact public records'],
     [r.nearCurrent, 'obscured, but consistent with the stop already shown'],
@@ -64,13 +68,18 @@ function describe() {
   }));
 }
 
+function describeSize() {
+  const { width, height, bitrate } = plan(size(), $('quality').value), mb = bitrate * film.duration / 8e6;
+  $('weight').textContent = `${width} × ${height}, about ${mb < 10 ? Math.max(1, Math.round(mb)) : Math.round(mb / 5) * 5} MB`;
+}
+
 // info.photos maps a photo URL to its bitmap, or to null while it is still loading
 function loadPhotos() {
   if (!$('photos').checked) { info.photos = null; return; }
   const map = info.photos ||= new Map(), before = info.photosReady;
-  const todo = [...new Set(result.stops.map(s => s.photo?.url).filter(u => u && !map.has(u)))];
+  const todo = [...new Set(cut.stops.map(s => s.photo?.url).filter(u => u && !map.has(u)))];
   for (const u of todo) map.set(u, null);
-  const order = new Map(result.stops.map((s, i) => [s.photo?.url, i]));
+  const order = new Map(cut.stops.map((s, i) => [s.photo?.url, i]));
   const next = () => { // whichever is needed soonest from the playhead
     if (!todo.length) return null;
     const st = film && stateAt(film, time), cur = st ? st.at ?? st.to ?? 0 : 0, wait = u => { const d = order.get(u) - cur; return d < 0 ? 1e6 - d : d; };
@@ -140,7 +149,8 @@ $('form').addEventListener('submit', async e => {
 
 $('play').onclick = () => setPlaying(!playing);
 $('seek').oninput = () => { if (playing) setPlaying(false); seek(+$('seek').value); };
-for (const id of ['detail', 'shape']) $(id).onchange = () => { setPlaying(false); rebuild(true); };
+$('quality').onchange = describeSize;
+for (const id of ['detail', 'shape', 'target']) $(id).onchange = () => { setPlaying(false); rebuild(true); };
 $('speed').onchange = () => { const p = playing; setPlaying(false); rebuild(true); if (p) setPlaying(true); };
 $('speed').oninput = () => { $('speedOut').textContent = `${(+$('speed').value).toFixed(2).replace(/0$/, '')}×`; };
 $('photos').onchange = () => { loadPhotos(); paint(); };
@@ -148,21 +158,21 @@ $('photos').onchange = () => { loadPhotos(); paint(); };
 $('export').onclick = async () => {
   if (exporting) return exporting.abort();
   setPlaying(false);
-  const [width, height] = size(), name = `${info.user}-${info.year}.mp4`, out = $('exportStatus');
-  const lock = on => { for (const id of ['detail', 'shape', 'speed', 'photos', 'play', 'seek']) $(id).disabled = on; $('stops').inert = on; $('export').textContent = on ? 'Cancel' : 'Make MP4'; $('bar').hidden = !on; };
+  const shape = plan(size(), $('quality').value), name = `${info.user}-${info.year}.mp4`, out = $('exportStatus');
+  const lock = on => { for (const id of ['detail', 'shape', 'target', 'quality', 'speed', 'photos', 'play', 'seek']) $(id).disabled = on; $('stops').inert = on; $('export').textContent = on ? 'Cancel' : 'Make MP4'; $('bar').hidden = !on; };
   let fileHandle = null;
   if (window.showSaveFilePicker) {
     try { fileHandle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }] }); }
     catch (e) { if (e.name === 'AbortError') return; }
   }
-  const codec = 'VideoEncoder' in window ? await pickCodec(width, height) : null;
+  const codec = 'VideoEncoder' in window ? await pickCodec(shape) : null;
   if (!codec) { out.textContent = 'This browser can’t write MP4 video. Open the page in a current Chrome or Edge on a computer.'; return; }
   const ctl = exporting = new AbortController(), began = performance.now(), missed = tiles.stats.failed;
   lock(true); $('download').hidden = true; out.textContent = 'Preparing…';
   try {
     if (info.photos) { out.textContent = 'Loading photos…'; await info.photosReady; ctl.signal.throwIfAborted(); }
     const blob = await exportMp4({
-      film, info, width, height, codec, fileHandle, signal: ctl.signal,
+      film, info, ...shape, codec, fileHandle, signal: ctl.signal,
       onProgress: p => {
         $('bar').value = p;
         const left = (performance.now() - began) / 1000 * (1 / p - 1);

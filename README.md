@@ -20,7 +20,15 @@ Run the tests with `npm test` (Node 20 or later, nothing to install).
 - Coordinates are rounded to 0.01 degrees, about 1 km. Street addresses are never shown.
 - Photos appear only if they carry an open licence, and never from an obscured record at an exact stop.
 
+## Shorter videos
+"Shorten to" picks a target length and visits only as many stops as fit. The first and last stops are always kept.
+Of the rest, three in four are chosen as the stop farthest from everything already kept, and one in four fills the longest gap in the calendar.
+Cuts under 3 minutes also move faster, up to 1.75 times at 30 seconds, so more places fit.
+Skipped stops stay on the map as small dots, and the end card still counts the whole year.
+The page states how far the most distant skipped stop is from one that is shown. The code is in `js/thin.js`.
+
 ## Making video
+"File size" sets the compression: best (1080p, 9 Mbps), medium (1080p, 4 Mbps) or small (720p, about 1.8 Mbps). Rates are for landscape and portrait.
 MP4 export needs a browser with WebCodecs, such as current Chrome or Edge on a computer. Keep the tab open while it runs.
 
 ## Why not Google satellite

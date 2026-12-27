@@ -1,20 +1,29 @@
 import { Output, Mp4OutputFormat, BufferTarget, StreamTarget, CanvasSource, canEncodeVideo } from '../vendor/mediabunny.min.mjs';
 import { drawFrame, requestTiles } from './render.js';
 
-const BITRATE = 9e6;
-export async function pickCodec(width, height) {
+// Bits per second for a 1920 x 1080 frame; other frame sizes scale by area
+export const QUALITY = {
+  best: { scale: 1, rate: 9e6 },
+  medium: { scale: 1, rate: 4e6 },
+  small: { scale: 2 / 3, rate: 4e6 },
+};
+export function plan([w, h], quality) {
+  const { scale, rate } = QUALITY[quality], width = w * scale, height = h * scale;
+  return { width, height, bitrate: Math.round(rate * width * height / (1920 * 1080)) };
+}
+export async function pickCodec({ width, height, bitrate }) {
   for (const codec of ['avc', 'hevc', 'av1']) {
-    if (await canEncodeVideo(codec, { width, height, bitrate: BITRATE }).catch(() => false)) return codec;
+    if (await canEncodeVideo(codec, { width, height, bitrate }).catch(() => false)) return codec;
   }
   return null;
 }
 // Renders frame by frame, not in real time. Returns a Blob, or null when written straight to fileHandle.
-export async function exportMp4({ film, info, width, height, fps = 30, codec, fileHandle, onProgress, signal }) {
+export async function exportMp4({ film, info, width, height, bitrate, fps = 30, codec, fileHandle, onProgress, signal }) {
   const canvas = new OffscreenCanvas(width, height), ctx = canvas.getContext('2d', { alpha: false });
   const writable = fileHandle ? await fileHandle.createWritable() : null;
   const target = writable ? new StreamTarget(writable, { chunked: true }) : new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: writable ? false : 'in-memory' }), target });
-  const source = new CanvasSource(canvas, { codec, bitrate: BITRATE, keyFrameInterval: 2 });
+  const source = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 });
   output.addVideoTrack(source, { frameRate: fps });
   try {
     await output.start();

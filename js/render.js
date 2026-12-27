@@ -9,7 +9,8 @@ const font = (f, px, w = '') => (w ? w + ' ' : '') + f.replace('{}', px.toFixed(
 const geo = { countries: [], states: [], places: [], shapes: [] };
 function decode(topo) {
   const { scale: [sx, sy], translate: [tx, ty] } = topo.transform;
-  return topo.arcs.map(a => {
+  // topo.hide: stretches of other countries' borders that repeat India's from a second source
+  return topo.arcs.map((a, n) => {
     const pts = new Float64Array(a.length * 2);
     let x = 0, y = 0, x0 = 9, x1 = -9, y0 = 9, y1 = -9;
     a.forEach(([dx, dy], i) => {
@@ -18,7 +19,7 @@ function decode(topo) {
       pts[2 * i] = X; pts[2 * i + 1] = Y;
       x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
     });
-    return { pts, x0, x1, y0, y1 };
+    return { pts, x0, x1, y0, y1, hide: topo.hide?.[n] };
   });
 }
 export async function loadGeo() {
@@ -112,7 +113,7 @@ function lines(c, pr, arcs, minPx) {
       for (let i = 2; i < p.length; i += 2) {
         const x = pr.X(p[i] + o), y = pr.Y(p[i + 1]);
         const edge = v => v < 1e-5 || v > 1 - 1e-5; // where the data is cut at 180 degrees: not a border
-        if (edge(p[i]) && edge(p[i - 2])) { c.moveTo(x, y); lx = x; ly = y; continue; }
+        if ((edge(p[i]) && edge(p[i - 2])) || a.hide?.some(([s, e]) => i / 2 > s && i / 2 <= e)) { c.moveTo(x, y); lx = x; ly = y; continue; }
         if (i < p.length - 2 && Math.abs(x - lx) + Math.abs(y - ly) < 1.2) continue;
         c.lineTo(x, y); lx = x; ly = y;
       }
@@ -166,6 +167,14 @@ function trail(c, pr, film, st, S) {
   c.setLineDash([]);
 }
 
+// Stops left out to shorten the film: no visit, but the dot keeps their place on the map
+function skippedOn(c, pr, film, st, S) {
+  for (let i = 0; i <= st.reached; i++) for (const q of film.nodes[i].skipped) {
+    if (q.x < pr.x0 || q.x > pr.x1 || q.y < pr.y0 || q.y > pr.y1) continue;
+    c.beginPath(); c.arc(pr.X(q.x), pr.Y(q.y), 4.5 * S, 0, 7);
+    c.fillStyle = q.approx ? SOFT : GOLD; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.5 * S; c.stroke();
+  }
+}
 function stopsOn(c, pr, film, st, S) {
   film.nodes.forEach((n, i) => {
     if (i > st.reached && !(st.kind === 'enter' && i === 0)) return;
@@ -226,7 +235,7 @@ function inset(c, film, st, W, H, S, m) {
   c.drawImage(insetCache.cv, x, y);
   c.fillStyle = 'rgba(255,197,61,.6)';
   const home = v => v - Math.round(v - o.x);
-  for (let i = 0; i <= st.reached; i++) { c.beginPath(); c.arc(x + p.X(home(N[i].x)), y + p.Y(N[i].y), 2.4 * S, 0, 7); c.fill(); }
+  for (let i = 0; i <= st.reached; i++) for (const q of [N[i], ...N[i].skipped]) { c.beginPath(); c.arc(x + p.X(home(q.x)), y + p.Y(q.y), 2.4 * S, 0, 7); c.fill(); }
   const X = x + p.X(home(st.cam.x)), Y = y + p.Y(st.cam.y);
   c.beginPath(); c.arc(X, Y, 7 * S, 0, 7); c.strokeStyle = '#fff'; c.lineWidth = 2.5 * S; c.stroke();
   c.restore();
@@ -247,8 +256,10 @@ function yearBar(c, film, st, year, W, y, S, m) {
   c.fillStyle = GOLD; c.fillRect(m, y, X(st.date) - m, 3 * S);
   film.nodes.forEach((n, i) => {
     if (i > st.reached) return;
-    c.fillStyle = n.approx ? SOFT : GOLD;
-    c.fillRect(X(Date.parse(n.start)), y - 7 * S, Math.max(2 * S, X(Date.parse(n.end) + 864e5) - X(Date.parse(n.start))), 7 * S);
+    for (const q of [...n.skipped, n]) {
+      c.fillStyle = q.approx ? SOFT : GOLD;
+      c.fillRect(X(Date.parse(q.start)), y - 7 * S, Math.max(2 * S, X(Date.parse(q.end) + 864e5) - X(Date.parse(q.start))), 7 * S);
+    }
   });
   c.beginPath(); c.arc(X(st.date), y + 1.5 * S, 7 * S, 0, 7); c.fillStyle = '#fff'; c.fill();
   c.font = font(BODY, 17 * S); c.fillStyle = 'rgba(255,255,255,.85)'; c.textAlign = 'left'; c.textBaseline = 'top';
@@ -273,6 +284,7 @@ export function drawFrame(c, W, H, film, t, info) {
   const copies = [];
   for (let o = lo; o <= hi; o++) copies.push({ ...pr, X: x => pr.X(x + o), x0: pr.x0 - o, x1: pr.x1 - o });
   for (const q of copies) trail(c, q, film, st, S);
+  for (const q of copies) skippedOn(c, q, film, st, S);
   for (const q of copies) stopsOn(c, q, film, st, S);
 
   const barY = H - 74 * S, cardH = 250 * S;

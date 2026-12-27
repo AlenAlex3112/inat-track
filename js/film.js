@@ -61,9 +61,10 @@ export function buildFilm(stops, { aspect = 16 / 9, minKm = 10, speed = 1 } = {}
     for (const c of cells) {
       span = Math.max(span, 2.7 * Math.abs(c.x - x) / Math.max(1, aspect), 2.7 * Math.abs(c.y - y) * Math.min(1, aspect));
     }
-    return { ...s, x, y, cells, view: { x, y, w: span } };
+    const skipped = (s.skipped || []).map(q => { const X = mercX(q.lon); return { x: X - Math.round(X - x), y: mercY(q.lat), approx: q.approx, start: q.start, end: q.end }; });
+    return { ...s, x, y, cells, skipped, view: { x, y, w: span } };
   });
-  const overview = overviewOf(nodes, aspect);
+  const overview = overviewOf(nodes.flatMap(n => [n, ...n.skipped]), aspect);
   // Same view, on whichever copy of the world the trip starts and ends on
   const beside = n => ({ ...overview, x: overview.x + Math.round(n.x - overview.x) });
   const opening = beside(nodes[0]), closing = beside(nodes.at(-1));

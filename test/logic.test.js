@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { curate, placeName, distKm } from '../js/curate.js';
+import { priority, select, thinToLength } from '../js/thin.js';
 import { buildFilm, stateAt, flight } from '../js/film.js';
 
 let id = 0;
@@ -98,4 +99,36 @@ test('India outline includes Aksai Chin, Gilgit, Shaksgam, Tawang and not Lahore
     return c;
   }, false);
   assert.deepEqual([[79.5, 35.2], [74.31, 35.92], [76.2, 36.3], [91.87, 27.59], [74.34, 31.55]].map(p => inside(...p)), [true, true, true, true, false]);
+});
+
+const busy = () => { // months around one city, with a few far trips
+  const recs = [];
+  for (let i = 0; i < 120; i++) {
+    const d = new Date(Date.UTC(2026, 0, 1 + i * 3)).toISOString().slice(0, 10);
+    const trip = { 30: [28.6, 77.2], 60: [23.7, 92.7], 90: [15.5, 73.8] }[i] || [13 + (i % 5) * .15, 77.5 + (i % 3) * .15];
+    recs.push(ob(d, 9, ...trip));
+  }
+  return curate(recs).stops;
+};
+test('thinning meets the target, keeps far trips, order and both ends', () => {
+  const stops = busy(), opt = { aspect: 16 / 9, minKm: 10, speed: 1 };
+  for (const target of [30, 60, 120]) {
+    const r = thinToLength(stops, target, opt);
+    assert.ok(r.film.duration <= target && r.film.duration > target * .7, `${target}: ${r.film.duration}`);
+    assert.equal(r.stops[0].start, stops[0].start);
+    assert.equal(r.stops.at(-1).start, stops.at(-1).start);
+    assert.deepEqual(r.stops.map(s => s.start), r.stops.map(s => s.start).sort());
+    assert.equal(r.stops.length + r.stops.reduce((n, s) => n + s.skipped.length, 0), stops.length);
+    if (target >= 60) for (const p of [{ lat: 28.6, lon: 77.2 }, { lat: 23.7, lon: 92.7 }, { lat: 15.5, lon: 73.8 }]) assert.ok(r.stops.some(s => distKm(s, p) < 15));
+  }
+});
+test('no target, or a film already short enough, keeps every stop', () => {
+  const stops = busy(), opt = { aspect: 1, minKm: 10, speed: 1 };
+  assert.equal(thinToLength(stops, 0, opt).stops.length, stops.length);
+  assert.equal(thinToLength(stops.slice(0, 2), 5, opt).stops.length, 2);
+});
+test('priority lists each stop once', () => {
+  const stops = busy(), o = priority(stops);
+  assert.equal(new Set(o).size, stops.length);
+  assert.equal(select(stops, o, 10).length, 10);
 });
