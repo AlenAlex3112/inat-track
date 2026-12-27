@@ -132,3 +132,16 @@ test('priority lists each stop once', () => {
   assert.equal(new Set(o).size, stops.length);
   assert.equal(select(stops, o, 10).length, 10);
 });
+
+test('the rarest open, wild, species-level record is named and pictured', () => {
+  const tx = (name, observations_count, rank_level = 10, x = {}) => ob('2026-01-01', 9, 13, 77.5, {
+    taxon: { name, observations_count, rank_level }, photos: [{ url: `https://x/${name}/square.jpg`, license_code: 'cc-by' }], ...x });
+  const recs = [tx('Common', 90000), tx('Rare', 40), tx('Genus', 3, 20), tx('Subspecies', 2, 5), tx('Captive', 1, 10, { captive: true }), tx('Secret', 5, 10, obsc)];
+  const [s] = curate(recs).stops;
+  assert.equal(s.rarest.name, 'Rare');
+  assert.equal(s.photo.name, 'Rare');
+  const noLicence = curate([tx('Common', 90000), tx('Rare', 40, 10, { photos: [] })]).stops[0];
+  assert.equal(noLicence.rarest.name, 'Rare');
+  assert.equal(noLicence.photo, null);
+  assert.equal(curate([tx('Genus', 3, 20)]).stops[0].rarest, null);
+});

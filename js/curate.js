@@ -36,6 +36,9 @@ function toPoint(o) {
     lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100,
     acc, approx: !!o.obscured || (acc !== null && acc > PRECISE_M), obscured: !!o.obscured,
     place: placeName(o.place_guess),
+    // Species only: a genus or subspecies total says nothing about how rare the find is
+    species: o.taxon?.rank_level === 10 && o.taxon.observations_count > 0 && !o.captive
+      ? { name: o.taxon.preferred_common_name || o.taxon.name, total: o.taxon.observations_count } : null,
     photo: photo && {
       url: photo.url.replace(/\/(square|small|thumb)\./, '/medium.'), license: photo.license_code,
       name: o.taxon?.preferred_common_name || o.taxon?.name || '',
@@ -86,13 +89,17 @@ function finish(s) {
     v.n++; votes.set(p.place.text, v);
   }
   const top = [...votes.values()].sort((a, b) => b.detail - a.detail || b.n - a.n)[0];
-  const photos = s.points.filter(p => p.photo && (s.approx || !p.obscured));
+  // Records whose species may be named here. Obscured ones never are at an exact stop: that would reveal the place.
+  const open = s.points.filter(p => s.approx || !p.obscured), photos = open.filter(p => p.photo);
+  const rarest = open.filter(p => p.species).sort((a, b) => a.species.total - b.species.total || !!b.photo - !!a.photo || a.id - b.id)[0];
   return {
     lat: s.lat, lon: s.lon, approx: s.approx, count: s.points.length,
     start: days[0], end: days.at(-1), days: new Set(days).size, cells: [...cells.values()],
     radiusKm: s.approx ? Math.max(...s.points.map(p => (p.acc ?? 30000) / 1000), 5) : 0,
     label: top?.text || (s.approx ? 'Approximate area' : 'Unnamed place'),
-    photo: photos[Math.floor(photos.length / 2)]?.photo || null,
+    rarest: rarest?.species || null,
+    // The photo is always of the species named; with none named, one from the middle of the visit
+    photo: (rarest ? rarest.photo : photos[Math.floor(photos.length / 2)]?.photo) || null,
   };
 }
 

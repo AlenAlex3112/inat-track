@@ -1,6 +1,6 @@
 const API = 'https://api.inaturalist.org/v2/observations';
 const FIELDS = '(id:!t,observed_on:!t,time_observed_at:!t,location:!t,obscured:!t,positional_accuracy:!t,' +
-  'public_positional_accuracy:!t,place_guess:!t,taxon:(preferred_common_name:!t,name:!t),photos:(url:!t,license_code:!t))';
+  'public_positional_accuracy:!t,place_guess:!t,captive:!t,taxon:(preferred_common_name:!t,name:!t,rank_level:!t,observations_count:!t),photos:(url:!t,license_code:!t))';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function get(params, signal) {

@@ -18,6 +18,7 @@ Run the tests with `npm test` (Node 20 or later, nothing to install).
 - Nearby consecutive records merge into one stop. The distance follows the "Closest view" setting (10, 30 or 100 km).
 - Up to three records that need over 1,000 km/h both to reach and to leave are dropped and listed on the page.
 - Coordinates are rounded to 0.01 degrees, about 1 km. Street addresses are never shown.
+- Each stop names its rarest species: the one with the fewest records on iNaturalist overall. Identifications above or below species level, captive or cultivated records and obscured records at exact stops are not considered. The identification may still be unconfirmed.
 - Photos appear only if they carry an open licence, and never from an obscured record at an exact stop.
 
 ## Shorter videos
@@ -30,6 +31,9 @@ The page states how far the most distant skipped stop is from one that is shown.
 ## Making video
 "File size" sets the compression: best (1080p, 9 Mbps), medium (1080p, 4 Mbps) or small (720p, about 1.8 Mbps). Rates are for landscape and portrait.
 MP4 export needs a browser with WebCodecs, such as current Chrome or Edge on a computer. Keep the tab open while it runs.
+
+## Summary image
+"Save summary as JPG" saves the closing card in the chosen shape at twice the video's resolution (3840 x 2160 in landscape).
 
 ## Why not Google satellite
 Google's map policies do not allow exporting its map content for use elsewhere, which a downloadable video would do.

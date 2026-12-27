@@ -155,11 +155,17 @@ $('speed').onchange = () => { const p = playing; setPlaying(false); rebuild(true
 $('speed').oninput = () => { $('speedOut').textContent = `${(+$('speed').value).toFixed(2).replace(/0$/, '')}×`; };
 $('photos').onchange = () => { loadPhotos(); paint(); };
 
+function offer(blob, name) {
+  const a = $('download'); if (a.href.startsWith('blob:')) URL.revokeObjectURL(a.href);
+  a.href = URL.createObjectURL(blob); a.download = name; a.hidden = false; a.textContent = `Download ${name}`;
+  a.click();
+}
+
 $('export').onclick = async () => {
   if (exporting) return exporting.abort();
   setPlaying(false);
   const shape = plan(size(), $('quality').value), name = `${info.user}-${info.year}.mp4`, out = $('exportStatus');
-  const lock = on => { for (const id of ['detail', 'shape', 'target', 'quality', 'speed', 'photos', 'play', 'seek']) $(id).disabled = on; $('stops').inert = on; $('export').textContent = on ? 'Cancel' : 'Make MP4'; $('bar').hidden = !on; };
+  const lock = on => { for (const id of ['detail', 'shape', 'target', 'quality', 'speed', 'photos', 'play', 'seek', 'card']) $(id).disabled = on; $('stops').inert = on; $('export').textContent = on ? 'Cancel' : 'Make MP4'; $('bar').hidden = !on; };
   let fileHandle = null;
   if (window.showSaveFilePicker) {
     try { fileHandle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }] }); }
@@ -181,15 +187,27 @@ $('export').onclick = async () => {
     });
     const lost = tiles.stats.failed - missed;
     const warn = lost ? ` ${lost} map tiles didn’t load, so some areas may look soft.` : '';
-    if (blob) {
-      const a = $('download'); if (a.href.startsWith('blob:')) URL.revokeObjectURL(a.href);
-      a.href = URL.createObjectURL(blob); a.download = name; a.hidden = false; a.textContent = `Download ${name}`;
-      a.click();
-    }
+    if (blob) offer(blob, name);
     out.textContent = (blob ? 'Video ready.' : `Saved ${fileHandle.name}.`) + warn;
   } catch (e) {
     out.textContent = e.name === 'AbortError' ? 'Cancelled.' : `The video stopped: ${e.message}`;
   } finally { exporting = null; lock(false); paint(); }
+};
+// The closing frame as a still, at twice the video's resolution so it also prints well
+$('card').onclick = async () => {
+  setPlaying(false);
+  const [w, h] = size().map(v => v * 2), still = film, about = info, out = $('exportStatus'), missed = tiles.stats.failed;
+  const name = `${about.user}-${about.year}-summary.jpg`;
+  $('card').disabled = true; $('download').hidden = true; out.textContent = 'Making the summary…';
+  try {
+    // Twice, because moving the slider meanwhile drops tiles still waiting to load
+    for (let i = 0; i < 2; i++) await requestTiles(still, still.duration, w, h);
+    const cv = new OffscreenCanvas(w, h);
+    drawFrame(cv.getContext('2d', { alpha: false }), w, h, still, still.duration, about);
+    offer(await cv.convertToBlob({ type: 'image/jpeg', quality: 0.92 }), name);
+    const lost = tiles.stats.failed - missed;
+    out.textContent = `Summary ready, ${w} × ${h}.` + (lost ? ` ${lost} map tiles didn’t load, so some areas may look soft.` : '');
+  } catch (e) { out.textContent = `The summary couldn’t be saved: ${e.message}`; } finally { $('card').disabled = !!exporting; }
 };
 addEventListener('beforeunload', e => { if (exporting) e.preventDefault(); });
 

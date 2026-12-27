@@ -297,7 +297,7 @@ export function drawFrame(c, W, H, film, t, info) {
   const opening = st.kind === 'intro' || st.kind === 'enter', ending = st.kind === 'outro';
   const big = opening ? (st.kind === 'intro' ? 1 : clamp(1 - st.p * 4)) : ending ? clamp(st.dt / .8) : 0;
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-  c.globalAlpha = 1 - big; c.font = font(BODY, 24 * S, '600');
+  c.globalAlpha = ending ? 1 : 1 - big; c.font = font(BODY, 24 * S, '600');
   halo(c, `${info.user} · ${info.year}`, m, m + 24 * S, S * .8); c.globalAlpha = 1;
 
   // Card for the stop we're at, or heading to
@@ -313,16 +313,21 @@ export function drawFrame(c, W, H, film, t, info) {
       c.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, m, base - box, box, box); c.restore();
       x += box + 26 * S;
     }
-    const max = W - x - m;
+    const max = W - x - m, up = n.rarest ? 32 * S : 0;
     c.font = font(BODY, 30 * S, '600'); c.fillStyle = n.approx ? SOFT : GOLD;
-    c.fillText(fit(c, formatRange(n.start, n.end) + (info.stats.countries > 1 && n.country ? ` · ${n.country}` : ''), max), x, base - 118 * S);
-    c.font = font(TITLE, 68 * S); c.fillStyle = '#fff'; c.fillText(fit(c, n.label, max), x, base - 54 * S);
+    c.fillText(fit(c, formatRange(n.start, n.end) + (info.stats.countries > 1 && n.country ? ` · ${n.country}` : ''), max), x, base - 118 * S - up);
+    c.font = font(TITLE, 68 * S); c.fillStyle = '#fff'; c.fillText(fit(c, n.label, max), x, base - 54 * S - up);
     c.font = font(BODY, 24 * S); c.fillStyle = 'rgba(255,255,255,.88)';
     const line = `${n.count.toLocaleString('en-IN')} observation${n.count > 1 ? 's' : ''}` + (n.approx ? ' · approximate area' : '');
-    c.fillText(line, x, base - 18 * S);
+    c.fillText(line, x, base - 18 * S - up);
+    if (n.rarest) {
+      const tail = `, ${n.rarest.total.toLocaleString('en-IN')} on iNaturalist`;
+      c.font = font(BODY, 24 * S, '600'); c.fillStyle = GOLD;
+      c.fillText(`Rarest: ${fit(c, n.rarest.name, max - c.measureText('Rarest: ' + tail).width)}${tail}`, x, base - 18 * S);
+    }
     if (img) {
       c.font = font(BODY, 16 * S); c.fillStyle = 'rgba(255,255,255,.75)';
-      c.fillText(fit(c, `${n.photo.name}, photo © ${info.user}, ${n.photo.license.toUpperCase()}`, max), x, base + 8 * S);
+      c.fillText(fit(c, `${n.rarest ? 'Photo' : n.photo.name + ', photo'} © ${info.user}, ${n.photo.license.toUpperCase()}`, max), x, base + 8 * S);
     }
     c.globalAlpha = 1;
   }
