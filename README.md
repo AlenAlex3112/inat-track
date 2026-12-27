@@ -1,0 +1,41 @@
+# iNat Track
+
+Turns a year of someone's iNaturalist observations into an animated satellite map, with a 1080p MP4 to download.
+It is a static page: no server, no build step, no API key.
+
+## Publish on GitHub Pages
+1. Create a repository and push this folder to its `main` branch.
+2. In the repository, open Settings > Pages, choose "Deploy from a branch", then `main` and `/ (root)`.
+3. Link straight to a year with `?user=USERNAME&year=2026`.
+
+## Run locally
+Browsers block modules opened from disk, so serve the folder: `python -m http.server 8000`, then open http://localhost:8000.
+Run the tests with `npm test` (Node 20 or later, nothing to install).
+
+## How points are chosen
+- Public records accurate to 1 km or better, or with no accuracy given, form the route.
+- Obscured or vaguer records count only on days with no such record, and appear as a wide approximate area.
+- Nearby consecutive records merge into one stop. The distance follows the "Closest view" setting (10, 30 or 100 km).
+- Up to three records that need over 1,000 km/h both to reach and to leave are dropped and listed on the page.
+- Coordinates are rounded to 0.01 degrees, about 1 km. Street addresses are never shown.
+- Photos appear only if they carry an open licence, and never from an obscured record at an exact stop.
+
+## Making video
+MP4 export needs a browser with WebCodecs, such as current Chrome or Edge on a computer. Keep the tab open while it runs.
+
+## Why not Google satellite
+Google's map policies do not allow exporting its map content for use elsewhere, which a downloadable video would do.
+Imagery sources are set at the top of `js/tiles.js`.
+
+## Credits
+| What | Source | Licence |
+|---|---|---|
+| Close imagery | [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016) | CC BY 4.0 |
+| Wide imagery | NASA Blue Marble, via GIBS | Public domain |
+| India boundary | [DataMeet](https://github.com/datameet/maps) composite, following the Survey of India boundary | CC0 |
+| Other borders, state lines, city names | Natural Earth | Public domain |
+| Observations and photos | iNaturalist and its observers | As marked on each photo |
+| MP4 writer | [Mediabunny](https://mediabunny.dev) | MPL-2.0 |
+| Typeface | Barlow | SIL OFL 1.1 |
+
+The credit line drawn on every frame is a licence condition, so keep it in shared videos.
